@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calculadora Científica</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #f4f4f0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+    .calc {
+      width: 100%;
+      max-width: 360px;
+      background: #ffffff;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.10);
+    }
+    .display {
+      padding: 1.25rem 1.25rem 1rem;
+      background: #f8f8f5;
+      border-bottom: 1px solid #e8e8e4;
+    }
+    .expr {
+      font-size: 13px;
+      color: #999;
+      min-height: 18px;
+      font-family: 'SF Mono', 'Fira Mono', monospace;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      direction: rtl;
+      text-align: left;
+    }
+    .result {
+      font-size: 34px;
+      font-weight: 500;
+      color: #1a1a1a;
+      font-family: 'SF Mono', 'Fira Mono', monospace;
+      text-align: right;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin-top: 4px;
+    }
+    .mode-bar {
+      display: flex;
+      padding: 8px 10px;
+      gap: 6px;
+      border-bottom: 1px solid #e8e8e4;
+      background: #fff;
+    }
+    .mode-btn {
+      font-size: 12px;
+      padding: 3px 12px;
+      border: 1px solid #d0d0cc;
+      border-radius: 20px;
+      cursor: pointer;
+      background: transparent;
+      color: #666;
+      font-family: inherit;
+    }
+    .mode-btn.active {
+      background: #e8f0fe;
+      color: #1a56db;
+      border-color: transparent;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+    }
+    .btn {
+      padding: 15px 4px;
+      font-size: 13px;
+      font-weight: 400;
+      border: none;
+      border-right: 1px solid #f0f0ec;
+      border-bottom: 1px solid #f0f0ec;
+      cursor: pointer;
+      background: #ffffff;
+      color: #1a1a1a;
+      font-family: inherit;
+      transition: background 0.1s;
+    }
+    .btn:nth-child(5n) { border-right: none; }
+    .btn:hover { background: #f8f8f5; }
+    .btn:active { background: #f0f0ec; transform: scale(0.97); }
+    .btn.op { color: #1a56db; font-weight: 500; }
+    .btn.fn { color: #555; font-size: 12px; }
+    .btn.eq { background: #e8f0fe; color: #1a56db; font-weight: 500; font-size: 18px; }
+    .btn.eq:hover { background: #d9e5fd; }
+    .btn.clr { color: #c0392b; font-weight: 500; }
+    .btn.zero { grid-column: span 2; }
+    @media (prefers-color-scheme: dark) {
+      body { background: #1a1a1a; }
+      .calc { background: #2a2a2a; box-shadow: 0 4px 24px rgba(0,0,0,0.4); }
+      .display { background: #222; border-color: #333; }
+      .result { color: #f0f0f0; }
+      .expr { color: #666; }
+      .mode-bar { background: #2a2a2a; border-color: #333; }
+      .mode-btn { border-color: #444; color: #888; }
+      .mode-btn.active { background: #1e3a6e; color: #7aabff; }
+      .btn { background: #2a2a2a; color: #f0f0f0; border-color: #333; }
+      .btn:hover { background: #333; }
+      .btn:active { background: #3a3a3a; }
+      .btn.op { color: #7aabff; }
+      .btn.fn { color: #aaa; }
+      .btn.eq { background: #1e3a6e; color: #7aabff; }
+      .btn.eq:hover { background: #254a8a; }
+      .btn.clr { color: #ff6b6b; }
+    }
+  </style>
+</head>
+<body>
+  <div class="calc">
+    <div class="display">
+      <div class="expr" id="expr"></div>
+      <div class="result" id="result">0</div>
+    </div>
+    <div class="mode-bar">
+      <button class="mode-btn active" onclick="setMode('deg')" id="btn-deg">DEG</button>
+      <button class="mode-btn" onclick="setMode('rad')" id="btn-rad">RAD</button>
+    </div>
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <script>
+    let expr = '';
+    let justEvaled = false;
+    let mode = 'deg';
+
+    const buttons = [
+      {l:'sin',   t:'fn',  v:'sin('},  {l:'cos',   t:'fn', v:'cos('},  {l:'tan',   t:'fn', v:'tan('},  {l:'(', t:'op', v:'('}, {l:')', t:'op', v:')'},
+      {l:'sin⁻¹', t:'fn',  v:'asin('}, {l:'cos⁻¹', t:'fn', v:'acos('}, {l:'tan⁻¹', t:'fn', v:'atan('}, {l:'π', t:'fn', v:'π'}, {l:'e', t:'fn', v:'e'},
+      {l:'xʸ',   t:'fn',  v:'^'},     {l:'√',     t:'fn', v:'√('},    {l:'log',   t:'fn', v:'log('},  {l:'ln', t:'fn', v:'ln('}, {l:'%', t:'fn', v:'%'},
+      {l:'AC',   t:'clr', v:'AC'},    {l:'⌫',     t:'clr',v:'DEL'},   {l:'±',     t:'fn', v:'±'},     {l:'÷', t:'op', v:'/'},
+      {l:'7',    t:'num', v:'7'},     {l:'8',     t:'num',v:'8'},     {l:'9',     t:'num',v:'9'},     {l:'×', t:'op', v:'*'},
+      {l:'4',    t:'num', v:'4'},     {l:'5',     t:'num',v:'5'},     {l:'6',     t:'num',v:'6'},     {l:'−', t:'op', v:'-'},
+      {l:'1',    t:'num', v:'1'},     {l:'2',     t:'num',v:'2'},     {l:'3',     t:'num',v:'3'},     {l:'+', t:'op', v:'+'},
+      {l:'0',    t:'num zero', v:'0'},{l:'.',     t:'num',v:'.'},     {l:'=',     t:'eq', v:'='},
+    ];
+
+    const grid = document.getElementById('grid');
+    buttons.forEach(b => {
+      const btn = document.createElement('button');
+      btn.className = 'btn ' + b.t;
+      btn.textContent = b.l;
+      btn.onclick = () => handle(b.v);
+      grid.appendChild(btn);
+    });
+
+    function setMode(m) {
+      mode = m;
+      document.getElementById('btn-deg').className = 'mode-btn' + (m === 'deg' ? ' active' : '');
+      document.getElementById('btn-rad').className = 'mode-btn' + (m === 'rad' ? ' active' : '');
+    }
+
+    function toRad(x)   { return mode === 'deg' ? x * Math.PI / 180 : x; }
+    function fromRad(x) { return mode === 'deg' ? x * 180 / Math.PI : x; }
+
+    function handle(v) {
+      const resEl  = document.getElementById('result');
+      const exprEl = document.getElementById('expr');
+
+      if (v === 'AC')  { expr = ''; resEl.textContent = '0'; exprEl.textContent = ''; justEvaled = false; return; }
+      if (v === 'DEL') { if (justEvaled) { expr = ''; justEvaled = false; } else { expr = expr.slice(0, -1); } update(); return; }
+
+      if (justEvaled && /[0-9πe(√]/.test(v) && !['+','-','/','*','^'].includes(v)) expr = '';
+      justEvaled = false;
+
+      if (v === '±') {
+        const m = expr.match(/([-]?\d*\.?\d+)$/);
+        if (m) expr = expr.slice(0, expr.length - m[0].length) + (parseFloat(m[0]) * -1);
+        update(); return;
+      }
+
+      if (v === '=') {
+        try {
+          let e = expr
+            .replace(/π/g,    '(Math.PI)')
+            .replace(/\be\b/g,'(Math.E)')
+            .replace(/sin\(/g,  '__sin(')
+            .replace(/cos\(/g,  '__cos(')
+            .replace(/tan\(/g,  '__tan(')
+            .replace(/asin\(/g, '__asin(')
+            .replace(/acos\(/g, '__acos(')
+            .replace(/atan\(/g, '__atan(')
+            .replace(/log\(/g,  'Math.log10(')
+            .replace(/ln\(/g,   'Math.log(')
+            .replace(/√\(/g,    'Math.sqrt(')
+            .replace(/\^/g,     '**')
+            .replace(/%/g,      '/100');
+
+          const __sin  = x => Math.sin(toRad(x));
+          const __cos  = x => Math.cos(toRad(x));
+          const __tan  = x => Math.tan(toRad(x));
+          const __asin = x => fromRad(Math.asin(x));
+          const __acos = x => fromRad(Math.acos(x));
+          const __atan = x => fromRad(Math.atan(x));
+
+          const val = Function('__sin','__cos','__tan','__asin','__acos','__atan',
+            '"use strict"; return (' + e + ')')(__sin,__cos,__tan,__asin,__acos,__atan);
+
+          exprEl.textContent = expr + ' =';
+          const display = parseFloat(val.toPrecision(10));
+          resEl.textContent = isFinite(display) ? display : 'Error';
+          expr = String(display);
+          justEvaled = true;
+        } catch { resEl.textContent = 'Error'; expr = ''; }
+        return;
+      }
+
+      expr += v;
+      update();
+    }
+
+    function update() {
+      document.getElementById('expr').textContent = expr;
+      document.getElementById('result').textContent = expr || '0';
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key >= '0' && e.key <= '9') handle(e.key);
+      else if (e.key === '+') handle('+');
+      else if (e.key === '-') handle('-');
+      else if (e.key === '*') handle('*');
+      else if (e.key === '/') { e.preventDefault(); handle('/'); }
+      else if (e.key === '.') handle('.');
+      else if (e.key === 'Enter' || e.key === '=') handle('=');
+      else if (e.key === 'Backspace') handle('DEL');
+      else if (e.key === 'Escape') handle('AC');
+    });
+  </script>
+</body>
+</html>
